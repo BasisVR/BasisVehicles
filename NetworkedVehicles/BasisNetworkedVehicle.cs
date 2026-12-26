@@ -110,7 +110,10 @@ namespace Basis.Network.Vehicles
 
         private void OnPlayerExitSeat(IBasisPlayer player)
         {
-            Player = player;
+            if (Player == player)
+            {
+                Player = null;
+            }
             ToggleItems(false);
             BasisDebug.Log($"Player Exited Seat {player.DisplayName}");
         }
