@@ -71,7 +71,11 @@ namespace Basis.Scripts.Vehicles.Parts
                 float gimbalChange = GimbalDegreesPerSecond * Mathf.Deg2Rad * Time.fixedDeltaTime;
                 _currentGimbalRadians = Vector2.MoveTowards(_currentGimbalRadians, targetGimbalRadians, gimbalChange);
             }
-            transform.localRotation = _restQuaternion * GetGimbalRotationQuaternion();
+            Quaternion rotation = _restQuaternion * GetGimbalRotationQuaternion();
+            if (!transform.localRotation.Equals(rotation))
+            {
+                transform.localRotation = rotation;
+            }
         }
 
         private void RecalculateTransforms()

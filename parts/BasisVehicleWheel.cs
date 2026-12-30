@@ -72,6 +72,14 @@ namespace Basis.Scripts.Vehicles.Parts
         private Dictionary<Transform, BasisCalibratedCoords> _childTransforms = new();
         private bool _negateSteering = false;
 
+        // A parked wheel does everything once in this many steps, so that a changed setting still shows.
+        private const int RestingRefreshSteps = 50;
+        private int _stillSteps;
+        private bool _stillBraking, _stillPose;
+        private float _stillSteeringRatio, _stillForceRatio, _stillSteering, _stillForce;
+        private Vector3 _stillPosition, _wheelPosition;
+        private Quaternion _stillRotation, _wheelRotation;
+
         protected override void OnEnable()
         {
             base.OnEnable();
@@ -95,6 +103,7 @@ namespace Basis.Scripts.Vehicles.Parts
         {
             if (!Active)
             {
+                _stillSteps = 0;
                 _currentForce = 0.0f;
                 _wheelCollider.brakeTorque = 0.0f;
                 _wheelCollider.motorTorque = 0.0f;
@@ -102,6 +111,11 @@ namespace Basis.Scripts.Vehicles.Parts
                 {
                     _particleEmission.rateOverTime = 0.0f;
                 }
+                return;
+            }
+            bool shouldWheelsBrake = ShouldBrake();
+            if (Resting(shouldWheelsBrake))
+            {
                 return;
             }
             // Move the wheel collider's steering angle towards the target.
@@ -118,11 +132,9 @@ namespace Basis.Scripts.Vehicles.Parts
             _wheelCollider.steerAngle = _currentSteeringAngleDegrees;
             // Figure out the target force the wheel is moving towards.
             float forceTarget = 0.0f;
-            bool shouldWheelsBrake = false;
             if (_parentVehicleBody != null)
             {
                 forceTarget = TargetPropulsionForceRatio * MaxPropulsionForce;
-                shouldWheelsBrake = _parentVehicleBody.AngularDampeners && _parentVehicleBody.LinearDampeners && _parentVehicleBody.AngularActivation == Vector3.zero && _parentVehicleBody.LinearActivation == Vector3.zero;
             }
             if (shouldWheelsBrake)
             {
@@ -160,6 +172,32 @@ namespace Basis.Scripts.Vehicles.Parts
                 child.position = wheelPosition + (wheelRotation * coords.position);
                 child.rotation = wheelRotation * coords.rotation;
             }
+            _stillPose = wheelPosition.Equals(_wheelPosition) && wheelRotation.Equals(_wheelRotation);
+            _wheelPosition = wheelPosition;
+            _wheelRotation = wheelRotation;
+        }
+
+        private bool ShouldBrake() => _parentVehicleBody != null && _parentVehicleBody.AngularDampeners && _parentVehicleBody.LinearDampeners && _parentVehicleBody.AngularActivation == Vector3.zero && _parentVehicleBody.LinearActivation == Vector3.zero;
+
+        private bool Resting(bool braking)
+        {
+            if (_parentBody == null || !(_parentBody.isKinematic || _parentBody.IsSleeping()))
+            {
+                _stillSteps = 0;
+                return false;
+            }
+            transform.GetPositionAndRotation(out Vector3 position, out Quaternion rotation);
+            bool same = _stillPose && braking == _stillBraking && position.Equals(_stillPosition) && rotation.Equals(_stillRotation) && TargetSteeringRatio == _stillSteeringRatio
+                && TargetPropulsionForceRatio == _stillForceRatio && _currentSteeringAngleDegrees == _stillSteering && _currentForce == _stillForce;
+            _stillBraking = braking;
+            _stillPosition = position;
+            _stillRotation = rotation;
+            _stillSteeringRatio = TargetSteeringRatio;
+            _stillForceRatio = TargetPropulsionForceRatio;
+            _stillSteering = _currentSteeringAngleDegrees;
+            _stillForce = _currentForce;
+            _stillSteps = same ? _stillSteps + 1 : 0;
+            return _stillSteps > 3 && _stillSteps % RestingRefreshSteps != 0;
         }
 
         /// <summary>
